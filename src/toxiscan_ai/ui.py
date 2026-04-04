@@ -202,18 +202,9 @@ def render_explanation_bars(explanations: list[dict]) -> str:
         direction = "risk-up" if contribution >= 0 else "risk-down"
         width = max(8.0, abs(contribution) / max_contribution * 100.0)
         label = f"{contribution:+.3f}"
+        
         rows.append(
-            f"""
-            <div class="explain-row">
-              <div class="explain-meta">
-                <span>{feature}</span>
-                <strong>{label}</strong>
-              </div>
-              <div class="explain-track">
-                <div class="explain-fill {direction}" style="width:{width:.1f}%"></div>
-              </div>
-            </div>
-            """
+            f'<div class="explain-row"><div class="explain-meta"><span>{feature}</span><strong>{label}</strong></div><div class="explain-track"><div class="explain-fill {direction}" style="width:{width:.1f}%"></div></div></div>'
         )
     return "<section class='glass-note'><h3>Molecular drivers</h3>" + "".join(rows) + "</section>"
 
@@ -347,12 +338,14 @@ def _build_css(theme: dict) -> str:
       background: transparent !important;
       border: none;
       backdrop-filter: none;
+      pointer-events: none; /* FIX: Disable clicks on invisible header */
     }}
 
     [data-testid="stToolbar"] {{
       right: 1rem;
       top: 0.85rem;
       z-index: 8;
+      pointer-events: auto; /* Re-enable clicks just for the toolbar buttons if needed */
     }}
 
     [data-testid="stMainBlockContainer"],
@@ -933,6 +926,18 @@ def _build_css(theme: dict) -> str:
       background: rgba(255,255,255,0.18);
       color: var(--scene-text);
     }}
+
+    /* --- INVISIBLE SHIELD FIX --- */
+    div[data-testid="stHorizontalBlock"] {{
+      position: relative;
+      z-index: 999 !important;
+    }}
+
+    .stButton, div[data-testid="stFormSubmitButton"] {{
+      position: relative;
+      z-index: 999 !important;
+    }}
+    /* ---------------------------- */
 
     @media (max-width: 980px) {{
       [data-testid="stMainBlockContainer"],

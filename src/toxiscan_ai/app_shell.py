@@ -52,7 +52,7 @@ def load_sample_into_state(target_key: str, sample_name: str) -> None:
     st.session_state[target_key] = SAMPLE_MOLECULES[sample_name]
 
 
-def render_result_panel(result: dict, heading: str) -> None:
+def render_result_panel(result: dict, heading: str, stacked_mode: bool = False) -> None:
     status = "Potentially Toxic" if result["prediction"] == 1 else "Lower Toxicity Signal"
     probability = result["toxicity_probability"]
     confidence = result["confidence"]
@@ -72,7 +72,14 @@ def render_result_panel(result: dict, heading: str) -> None:
         unsafe_allow_html=True,
     )
 
-    visual_col, stats_col = st.columns([0.9, 1.1], gap="large")
+    # If stacked_mode is True, we draw the image and stats sequentially (top to bottom)
+    # If stacked_mode is False, we split them left/right using st.columns
+    
+    if not stacked_mode:
+        visual_col, stats_col = st.columns([0.9, 1.1], gap="large")
+    else:
+        visual_col = stats_col = st.container()
+
     with visual_col:
         molecule_image = molecule_to_image(result["smiles"])
         if molecule_image is not None:
@@ -87,10 +94,17 @@ def render_result_panel(result: dict, heading: str) -> None:
             )
 
     with stats_col:
-        metric_a, metric_b, metric_c = st.columns(3)
-        metric_a.metric("Prediction", "Toxic" if result["prediction"] == 1 else "Non-Toxic")
-        metric_b.metric("Risk", f"{probability * 100:.1f}%")
-        metric_c.metric("Confidence", f"{confidence * 100:.1f}%")
+        # To avoid the nesting crash in stacked mode, we simply display the metrics sequentially
+        if not stacked_mode:
+            metric_a, metric_b, metric_c = st.columns(3)
+            metric_a.metric("Prediction", "Toxic" if result["prediction"] == 1 else "Non-Toxic")
+            metric_b.metric("Risk", f"{probability * 100:.1f}%")
+            metric_c.metric("Confidence", f"{confidence * 100:.1f}%")
+        else:
+            # Display metrics sequentially to avoid violating Streamlit's nesting rules
+            st.metric("Prediction", "Toxic" if result["prediction"] == 1 else "Non-Toxic")
+            st.metric("Risk", f"{probability * 100:.1f}%")
+            st.metric("Confidence", f"{confidence * 100:.1f}%")
 
         risk_chart = plot_risk_meter(probability)
         if risk_chart is not None:
@@ -165,7 +179,7 @@ def render_overview(metadata: dict, metrics: dict, artifact: dict) -> None:
             """,
             unsafe_allow_html=True,
         )
-        st.dataframe(importance_frame, width="stretch", hide_index=True)
+        st.dataframe(importance_frame, use_container_width=True, hide_index=True)
 
     scores = pd.DataFrame(
         {
@@ -176,7 +190,7 @@ def render_overview(metadata: dict, metrics: dict, artifact: dict) -> None:
             ],
         }
     )
-    st.dataframe(scores, width="stretch", hide_index=True)
+    st.dataframe(scores, use_container_width=True, hide_index=True)
 
 
 def render_predict_view() -> None:
@@ -219,7 +233,8 @@ def render_predict_view() -> None:
         st.error(st.session_state.single_error)
 
     if st.session_state.single_result:
-        render_result_panel(st.session_state.single_result, "Live molecule scan")
+        # Stacked mode is FALSE here because we want the wide layout
+        render_result_panel(st.session_state.single_result, "Live molecule scan", stacked_mode=False)
     else:
         st.markdown(
             render_empty_panel(
@@ -262,9 +277,11 @@ def render_compare_view() -> None:
     if st.session_state.compare_result_a and st.session_state.compare_result_b:
         result_left, result_right = st.columns(2, gap="large")
         with result_left:
-            render_result_panel(st.session_state.compare_result_a, "Compound A")
+            # Turn on stacked_mode to avoid breaking the nesting limit!
+            render_result_panel(st.session_state.compare_result_a, "Compound A", stacked_mode=True)
         with result_right:
-            render_result_panel(st.session_state.compare_result_b, "Compound B")
+             # Turn on stacked_mode to avoid breaking the nesting limit!
+            render_result_panel(st.session_state.compare_result_b, "Compound B", stacked_mode=True)
     else:
         st.markdown(
             render_empty_panel(
@@ -285,7 +302,7 @@ def render_batch_view() -> None:
         uploaded_file = st.file_uploader("Upload a CSV containing a smiles column", type="csv")
         if uploaded_file is not None:
             preview = pd.read_csv(uploaded_file)
-            st.dataframe(preview.head(), width="stretch")
+            st.dataframe(preview.head(), use_container_width=True)
             if st.button("Run batch screening", type="primary"):
                 try:
                     uploaded_file.seek(0)
@@ -316,7 +333,7 @@ def render_batch_view() -> None:
         st.error(st.session_state.batch_error)
 
     if st.session_state.batch_predictions is not None:
-        st.dataframe(st.session_state.batch_predictions, width="stretch")
+        st.dataframe(st.session_state.batch_predictions, use_container_width=True)
         st.download_button(
             "Download screening results",
             data=st.session_state.batch_predictions.to_csv(index=False).encode("utf-8"),
